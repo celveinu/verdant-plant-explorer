@@ -24,6 +24,17 @@
         <input id="topic" type="text" maxlength="120" placeholder="e.g. How do mangroves protect coastlines?" aria-label="Topic" required>
         <button type="submit" id="go">Create</button>
       </form>
+      <div class="langrow">
+        <label for="lang">Language</label>
+        <select id="lang" aria-label="Presentation language">
+          <option value="en">English</option><option value="hi">हिन्दी (Hindi)</option>
+          <option value="bn">বাংলা (Bengali)</option><option value="ta">தமிழ் (Tamil)</option>
+          <option value="te">తెలుగు (Telugu)</option><option value="mr">मराठी (Marathi)</option>
+          <option value="gu">ગુજરાતી (Gujarati)</option><option value="kn">ಕನ್ನಡ (Kannada)</option>
+          <option value="ml">മലയാളം (Malayalam)</option><option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+          <option value="es">Español</option><option value="fr">Français</option>
+        </select>
+      </div>
       <div id="chips" class="chips" aria-label="Suggestions"></div>
       <p id="cfgWarn" class="warn" hidden>Setup needed: edit <code>config.js</code> with your Supabase URL and anon key. The demo deck still works.</p>
     </section>
@@ -65,7 +76,7 @@
     </section>
 
     <section id="recent" class="recent">
-      <h2>Explore what others created</h2>
+      <h2>Featured presentations</h2>
       <div id="recentGrid" class="grid"><p class="muted">Loading…</p></div>
     </section>
   </main>

@@ -15,7 +15,7 @@ Browser (GitHub Pages)  ->  Supabase Edge Function  ->  Gemini API + Google Sear
 1. **Cache.** Every finished deck is saved. The same topic later is instant and uses no AI.
 2. **Retries with backoff** on 429/500/503 and timeouts.
 3. **Key rotation.** Put several keys in `GEMINI_API_KEYS`; every retry uses the next one.
-4. **Model fallback.** `gemini-2.5-flash`, then `flash-lite`, then `2.0-flash`.
+4. **Model fallback.** `gemini-3.8-flash`, then `gemini-3.5-flash-lite`. Google retires models often, so if you see 404 "no longer available" in the logs, update `GEMINI_MODELS`.
 5. **Last resort without search**, so the user still gets a deck.
 6. **Client retries** (3 attempts) and a built-in **demo deck** button if everything fails.
 7. **`seed.mjs`** pre-generates your demo topics so they open instantly on stage.
@@ -58,6 +58,20 @@ Then test 3 or 4 new topics. Tighten CORS in `index.ts` by replacing `*` with yo
 - Layouts: bullets, stats, timeline, compare, fact, plus a quiz
 - Wikipedia images, speaker notes, fullscreen, keyboard and swipe, PDF export, shareable links (`#/p/slug`)
 - Off-topic guard: only plants and environment
+
+## Homepage "Featured presentations"
+New decks are **not** shown on the homepage automatically (so test topics never appear in front of judges). To feature a deck, run in Supabase → SQL Editor:
+```sql
+update presentations set featured = true where topic ilike '%mangrove%';  -- one topic
+update presentations set featured = true;                                 -- everything
+update presentations set featured = false where topic ilike '%test%';     -- hide
+```
+
+## Language and impact features
+- 12 languages (Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Spanish, French, English).
+- Every deck starts with **Why it matters** and ends with **What you can do**.
+- Per-IP limit of 15 *new* topics per 10 minutes (saved topics are unlimited).
+- The site calls `generate-presentation-v2` (set in `config.js` as `FUNCTION_NAME`).
 
 ## Tweaks
 - Different models: `supabase secrets set GEMINI_MODELS=model-a,model-b` (no redeploy needed).

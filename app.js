@@ -24,7 +24,7 @@
   };
   async function fetchRecent() {
     if (!configured) return [];
-    const q = "select=slug,topic,created_at,title:content->>title,emoji:content->>emoji,subtitle:content->>subtitle&order=created_at.desc&limit=12";
+    const q = "select=slug,topic,created_at,title:content->>title,emoji:content->>emoji,subtitle:content->>subtitle&featured=eq.true&order=created_at.desc&limit=12";
     const r = await fetch(`${cfg.SUPABASE_URL}/rest/v1/presentations?${q}`, { headers: headers() });
     if (!r.ok) throw new Error("recent " + r.status);
     return r.json();
@@ -37,18 +37,18 @@
   }
 
   // ---------- AI call with client-side retries ----------
-  async function generate(topic) {
+  async function generate(topic, lang) {
     if (!configured) throw Object.assign(new Error("not_configured"), { code: "not_configured" });
     let lastErr;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/generate-presentation`, {
-          method: "POST", headers: headers(), body: JSON.stringify({ topic }),
+        const r = await fetch(`${cfg.SUPABASE_URL}/functions/v1/${cfg.FUNCTION_NAME || "generate-presentation"}`, {
+          method: "POST", headers: headers(), body: JSON.stringify({ topic, lang: lang || "en" }),
           signal: AbortSignal.timeout(125000),
         });
         const data = await r.json().catch(() => ({}));
         if (r.ok && data.content) return data;
-        if (r.status === 400 || r.status === 422) throw Object.assign(new Error(data.message || "Invalid topic"), { code: data.error, final: true });
+        if (r.status === 400 || r.status === 422 || r.status === 429) throw Object.assign(new Error(data.message || "Invalid topic"), { code: data.error, final: true });
         lastErr = new Error(data.message || "HTTP " + r.status);
       } catch (e) {
         if (e.final) throw e;
@@ -113,7 +113,7 @@
       case "sources":
         return `<h2>${esc(s.heading)}</h2><ul class="srcs">${(s.sources || []).slice(0, 10).map((x) => `<li><a href="${esc(x.uri)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a></li>`).join("")}</ul>`;
       default:
-        return `<h2>${esc(s.heading)}</h2><ul>${(s.bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`;
+        return `<h2>${esc(s.heading)}</h2><ul class="${esc(s.kind || "")}">${(s.bullets || []).map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`;
     }
   }
 
@@ -188,7 +188,7 @@
     busy = true; lastTopic = topic; $("#go").disabled = true;
     startLoading(topic);
     try {
-      open(await generate(topic));
+      open(await generate(topic, $("#lang").value));
     } catch (e) {
       stopLoading();
       const offTopic = e.code === "off_topic", nc = e.code === "not_configured";
@@ -262,6 +262,8 @@
   // ---------- Init ----------
   $("#chips").innerHTML = SUGGESTIONS.map((s) => `<button type="button" class="chip">${esc(s)}</button>`).join("");
   $("#chips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) { $("#topic").value = c.textContent; run(c.textContent); } });
+  try { const l = localStorage.getItem("lang"); if (l) $("#lang").value = l; } catch { /* ignore */ }
+  $("#lang").addEventListener("change", () => { try { localStorage.setItem("lang", $("#lang").value); } catch { /* ignore */ } });
   if (!configured) $("#cfgWarn").hidden = false;
   show("hero", "recent");
   loadRecent();

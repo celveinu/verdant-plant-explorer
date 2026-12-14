@@ -18,7 +18,7 @@ if (key.startsWith("eyJ")) headers.Authorization = "Bearer " + key;
 for (const topic of TOPICS) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const r = await fetch(`${url}/functions/v1/generate-presentation`, { method: "POST", headers, body: JSON.stringify({ topic }) });
+      const r = await fetch(`${url}/functions/v1/generate-presentation-v2`, { method: "POST", headers, body: JSON.stringify({ topic }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok) { console.log(`ok   ${d.cached ? "(cached)" : "(new)   "} ${topic}`); break; }
       console.log(`retry ${attempt} ${topic}: ${d.message || r.status}`);

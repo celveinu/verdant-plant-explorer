@@ -2,4 +2,5 @@
 window.APP_CONFIG = {
   SUPABASE_URL: "https://ajbirlhkeoftxmisdcxv.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_v__tlzX7mKenn82MUFbbHg_U3z6gpNV",
+  FUNCTION_NAME: "generate-presentation-v2",
 };

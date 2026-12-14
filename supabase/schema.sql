@@ -7,6 +7,7 @@ create table if not exists public.presentations (
   content jsonb not null,
   sources jsonb not null default '[]'::jsonb,
   model text,
+  featured boolean not null default false, -- only featured decks appear on the homepage
   created_at timestamptz not null default now()
 );
 

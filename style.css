@@ -28,6 +28,10 @@ main{max-width:1200px;margin:auto;padding:0 5vw 60px}
 .search button:disabled{opacity:.6;cursor:wait}
 .btn.ghost{background:#fff;color:var(--g1);border:1.5px solid var(--line)}
 .btn.ghost:hover{background:var(--g3)}
+.langrow{display:flex;gap:8px;align-items:center;justify-content:center;margin:14px 0 0;color:var(--muted);font-size:.9rem}
+.langrow select{font:inherit;padding:6px 12px;border-radius:99px;border:1.5px solid var(--line);background:#fff;color:var(--ink)}
+.stage ul.action li::before{content:"✅"}
+.stage ul.why li::before{content:"🌍"}
 .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:18px auto 0;max-width:760px}
 .chip{background:#fff;border:1px solid var(--line);color:var(--ink);padding:6px 14px;border-radius:99px;cursor:pointer;font:500 .88rem Inter;transition:.15s}
 .chip:hover{border-color:var(--g2);background:var(--g3)}

@@ -1,15 +1,10 @@
 // Supabase Edge Function: generate-presentation
-// Deploy:  supabase functions deploy generate-presentation --no-verify-jwt
-// Secrets: supabase secrets set GEMINI_API_KEYS=key1,key2,key3
-//
-// Why this exists: the Gemini key stays secret here (never in GitHub Pages code),
-// and the "model busy" problem is handled by cache -> retries -> key rotation ->
-// model fallback -> ungrounded last resort.
+// Secrets: GEMINI_API_KEYS=key1,key2,key3   (optional: GEMINI_MODELS=a,b)
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const CORS = {
-  "Access-Control-Allow-Origin": "*", // after launch, replace * with your GitHub Pages origin
+  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
@@ -17,11 +12,16 @@ const CORS = {
 const KEYS = (Deno.env.get("GEMINI_API_KEYS") ?? Deno.env.get("GEMINI_API_KEY") ?? "")
   .split(",").map((s) => s.trim()).filter(Boolean);
 
-// Ordered fallback chain. Override without redeploying code:
-//   supabase secrets set GEMINI_MODELS=gemini-2.5-flash,gemini-2.5-flash-lite
+// Ordered fallback chain. Google retires models often; override without redeploying:
+//   GEMINI_MODELS=gemini-3.8-flash,gemini-3.5-flash-lite
 const MODELS = (Deno.env.get("GEMINI_MODELS") ??
-  "gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash")
+  "gemini-3.8-flash,gemini-3.5-flash-lite")
   .split(",").map((s) => s.trim()).filter(Boolean);
+
+const LANGS: Record<string, string> = {
+  en: "English", hi: "Hindi", bn: "Bengali", ta: "Tamil", te: "Telugu", mr: "Marathi",
+  gu: "Gujarati", kn: "Kannada", ml: "Malayalam", pa: "Punjabi", es: "Spanish", fr: "French",
+};
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -41,14 +41,31 @@ class GeminiError extends Error {
   }
 }
 
-function slugify(topic: string) {
-  return topic.toLowerCase().normalize("NFKD")
-    .replace(/[^a-z0-9\s-]/g, "").trim().replace(/\s+/g, "-").slice(0, 80);
+// Best-effort per-IP limit on NEW generations only (cache hits are free and unlimited).
+const recent = new Map<string, number[]>();
+function limited(ip: string) {
+  const now = Date.now(), win = 10 * 60_000, max = 15;
+  const arr = (recent.get(ip) ?? []).filter((t) => now - t < win);
+  if (arr.length >= max) {
+    recent.set(ip, arr);
+    return true;
+  }
+  arr.push(now);
+  recent.set(ip, arr);
+  if (recent.size > 500) recent.clear();
+  return false;
 }
 
-function buildPrompt(topic: string) {
+function slugify(topic: string) {
+  return topic.toLowerCase().normalize("NFC")
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "").trim().replace(/\s+/g, "-").slice(0, 80);
+}
+
+function buildPrompt(topic: string, langName: string) {
   return `You are an expert botanist and environmental educator creating a visual presentation.
 Use Google Search to find current, accurate information, then build the presentation.
+
+LANGUAGE: write every text value in ${langName}. Keep the JSON keys and the layout names ("bullets", "stats", "timeline", "compare", "fact") and the "kind" values in English.
 
 SCOPE: Only plants, botany, agriculture, forests, ecosystems, climate, conservation, soil, water, biodiversity, pollution and other plant/environment topics. If the topic is clearly outside that scope, reply with ONLY this JSON:
 {"error":"off_topic","message":"<one friendly sentence asking for a plant or environment topic>"}
@@ -64,13 +81,14 @@ Reply with ONLY one valid JSON object (no markdown fences, no commentary) in thi
   "slides": [
     {
       "layout": "bullets" | "stats" | "timeline" | "compare" | "fact",
+      "kind": "why" | "action",                                         // ONLY on the two special slides below, otherwise omit
       "heading": "slide heading",
       "bullets": ["3-4 concise bullets, max 18 words each"],            // layout=bullets
       "stats": [{"value":"e.g. 30%","label":"what it means"}],          // layout=stats, 3 items
       "timeline": [{"when":"year or step","what":"short text"}],        // layout=timeline, 4-5 items
       "compare": {"leftTitle":"","rightTitle":"","left":["",""],"right":["",""]}, // layout=compare
       "fact": "one striking sentence",                                  // layout=fact
-      "imageQuery": "a Wikipedia article title that has a good photo, or null",
+      "imageQuery": "a Wikipedia article title (in English) that has a good photo, or null",
       "notes": "2 sentences of speaker notes"
     }
   ],
@@ -79,7 +97,9 @@ Reply with ONLY one valid JSON object (no markdown fences, no commentary) in thi
 }
 
 Rules:
-- 7 to 9 slides, using at least 4 different layouts. Include at least one "stats" slide with real, recent, sourced numbers.
+- 8 to 10 slides, using at least 4 different layouts. Include at least one "stats" slide with real, recent, sourced numbers.
+- The FIRST slide must have "kind":"why", heading "Why it matters": 3-4 bullets on the real-world environmental, climate or community importance of this topic.
+- The LAST slide must have "kind":"action", layout "bullets", heading "What you can do": 4 specific, practical actions an ordinary person or student can take.
 - Only include fields relevant to each slide's layout.
 - 3 quiz questions. "answer" is the 0-based index of the correct option.
 - Be factual. Prefer facts you found via search. Never invent statistics.
@@ -89,7 +109,7 @@ Rules:
 async function callGemini(model: string, key: string, prompt: string, grounded: boolean) {
   const body: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.6, maxOutputTokens: 8192 },
+    generationConfig: { maxOutputTokens: 16384 },
   };
   if (grounded) body.tools = [{ google_search: {} }];
   else (body.generationConfig as Record<string, unknown>).responseMimeType = "application/json";
@@ -142,13 +162,12 @@ function parsePresentation(text: string) {
   return obj;
 }
 
-async function generate(topic: string) {
+async function generate(topic: string, langName: string) {
   if (!KEYS.length) throw new GeminiError(500, "GEMINI_API_KEYS secret is not set");
   const deadline = Date.now() + 110_000;
   let k = Math.floor(Math.random() * KEYS.length);
-  const prompt = buildPrompt(topic);
+  const prompt = buildPrompt(topic, langName);
 
-  // Plan: every model with Google Search grounding, then last-resort ungrounded.
   const plan = [
     ...MODELS.map((model) => ({ model, grounded: true })),
     { model: MODELS[MODELS.length - 1], grounded: false },
@@ -159,7 +178,7 @@ async function generate(topic: string) {
   for (const step of plan) {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (Date.now() > deadline - 10_000) throw new GeminiError(504, `out of time: ${lastErr}`);
-      const key = KEYS[k++ % KEYS.length]; // rotate keys on every try
+      const key = KEYS[k++ % KEYS.length];
       try {
         const r = await callGemini(step.model, key, prompt, step.grounded);
         const content = parsePresentation(r.text);
@@ -170,10 +189,9 @@ async function generate(topic: string) {
         console.warn(`[gemini] ${step.model} grounded=${step.grounded} attempt=${attempt}:`, err.message);
         const st = err.status ?? 0;
         if (st === 400 || st === 401 || st === 403 || st === 404) {
-          if (attempt === 0 && KEYS.length > 1) continue; // maybe just a bad key, try another
-          break; // bad model name / bad request: skip to next model
+          if (attempt === 0 && KEYS.length > 1) continue;
+          break;
         }
-        // 429, 5xx, timeout, bad JSON: back off, then retry on the next key
         await sleep(700 * 2 ** attempt + Math.random() * 400);
       }
     }
@@ -185,24 +203,34 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
-  let topic = "";
+  let topic = "", lang = "en";
   try {
-    topic = String((await req.json()).topic ?? "");
+    const b = await req.json();
+    topic = String(b.topic ?? "");
+    lang = String(b.lang ?? "en");
   } catch { /* handled below */ }
+  if (!(lang in LANGS)) lang = "en";
   topic = topic.replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
   if (topic.length < 2 || topic.length > 120) {
     return json({ error: "bad_topic", message: "Please enter a topic between 2 and 120 characters." }, 400);
   }
-  const slug = slugify(topic);
-  if (!slug) return json({ error: "bad_topic", message: "Please use letters and numbers." }, 400);
+  const base = slugify(topic);
+  if (!base) return json({ error: "bad_topic", message: "Please use letters and numbers." }, 400);
+  const slug = lang === "en" ? base : `${base}-${lang}`;
 
   // 1) Cache hit = instant answer, zero API cost, zero chance of "model busy".
   const { data: hit } = await db.from("presentations").select("*").eq("slug", slug).maybeSingle();
   if (hit) return json({ slug: hit.slug, topic: hit.topic, content: hit.content, sources: hit.sources, model: hit.model, cached: true });
 
-  // 2) Generate with retries / key rotation / model fallback.
+  // 2) Protect the AI quota from abuse (only new generations count).
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+  if (limited(ip)) {
+    return json({ error: "rate_limited", message: "You've created many new topics in a short time. Please wait a few minutes, or open a saved one." }, 429);
+  }
+
+  // 3) Generate with retries / key rotation / model fallback.
   try {
-    const r = await generate(topic);
+    const r = await generate(topic, LANGS[lang]);
     if (r.content.error) {
       return json({ error: r.content.error, message: r.content.message ?? "Please ask about plants or the environment." }, 422);
     }
