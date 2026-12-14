@@ -1,0 +1,43 @@
+// Ready-made presentation. Shown if the AI is unreachable so the demo never dies.
+window.DEMO_PRESENTATION = {
+  slug: "demo-photosynthesis",
+  topic: "How photosynthesis works",
+  model: "built-in demo",
+  sources: [
+    { title: "NASA Earth Observatory", uri: "https://earthobservatory.nasa.gov/" },
+    { title: "Wikipedia: Photosynthesis", uri: "https://en.wikipedia.org/wiki/Photosynthesis" },
+  ],
+  content: {
+    title: "Photosynthesis: Powering Life on Earth",
+    subtitle: "How plants turn sunlight, water and air into food and oxygen",
+    emoji: "🌿",
+    slides: [
+      { layout: "bullets", heading: "The big idea", imageQuery: "Photosynthesis",
+        bullets: ["Plants capture light energy and store it as sugar.", "Water and carbon dioxide go in; glucose and oxygen come out.", "It happens mostly in leaf cells called chloroplasts.", "Nearly all food chains start here."],
+        notes: "Photosynthesis is the foundation of almost every ecosystem on Earth." },
+      { layout: "compare", heading: "Two stages, one process", imageQuery: null,
+        compare: { leftTitle: "Light reactions", rightTitle: "Calvin cycle",
+          left: ["Occur in thylakoid membranes", "Use sunlight and water", "Make ATP, NADPH and oxygen"],
+          right: ["Occur in the stroma", "Use CO₂ plus ATP and NADPH", "Build glucose"] },
+        notes: "The light reactions feed energy carriers to the Calvin cycle." },
+      { layout: "stats", heading: "Photosynthesis in numbers", imageQuery: null,
+        stats: [{ value: "~50%", label: "of Earth's oxygen comes from ocean phytoplankton" }, { value: "~1–2%", label: "of sunlight energy a typical leaf converts to biomass" }, { value: "~3 billion yrs", label: "of oxygenic photosynthesis shaping the atmosphere" }],
+        notes: "Figures are approximate; always check current sources." },
+      { layout: "timeline", heading: "How we figured it out", imageQuery: null,
+        timeline: [{ when: "1640s", what: "Van Helmont shows a willow gains mass mostly from water." }, { when: "1770s", what: "Priestley finds plants restore 'spent' air." }, { when: "1779", what: "Ingenhousz shows light is required." }, { when: "1940s", what: "Calvin maps the carbon-fixing cycle." }],
+        notes: "Each experiment added one piece of the puzzle." },
+      { layout: "fact", heading: "Did you know?", imageQuery: "Chloroplast",
+        fact: "A single large tree can supply roughly a day's oxygen for several people.",
+        notes: "Estimates vary by species and size." },
+      { layout: "bullets", heading: "Why it matters for climate", imageQuery: "Forest",
+        bullets: ["Forests and oceans absorb a large share of human CO₂ emissions.", "Protecting forests protects this natural carbon sink.", "Photosynthesis-based crops feed the world.", "Planting and restoring vegetation helps cool cities."],
+        notes: "Link photosynthesis to the carbon cycle." },
+    ],
+    keyTakeaways: ["Light + water + CO₂ → sugar + oxygen", "Two linked stages: light reactions and Calvin cycle", "It underpins food, oxygen and climate balance"],
+    quiz: [
+      { q: "Where does the Calvin cycle take place?", options: ["Stroma", "Nucleus", "Root hairs", "Cell wall"], answer: 0, explain: "The Calvin cycle runs in the chloroplast stroma." },
+      { q: "Which gas is released during photosynthesis?", options: ["Nitrogen", "Oxygen", "Methane", "Helium"], answer: 1, explain: "Splitting water releases oxygen." },
+      { q: "What pigment captures most light energy?", options: ["Melanin", "Hemoglobin", "Chlorophyll", "Keratin"], answer: 2, explain: "Chlorophyll absorbs red and blue light." },
+    ],
+  },
+};
